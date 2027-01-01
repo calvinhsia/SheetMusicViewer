@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using PDFtoImage;
 using SheetMusicLib;
 using SkiaSharp;
@@ -993,7 +994,7 @@ public class ChooseMusicWindow : Window
         return _pianoRollTabGrid;
     }
 
-    private void OnTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private async void OnTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         // Prevent re-entrancy - setting combo box selection can trigger this again
         if (_isHandlingTabChange) return;
@@ -1065,14 +1066,19 @@ public class ChooseMusicWindow : Window
                         _queryFilterText = _queryBrowseControl.GetFilterText();
                     }
 
+                    _playlistStatus.Text = "Loading playlists...";
+
                     // Entering Playlists tab - enable file watcher for auto-refresh
                     AppSettings.UserDataFileChanged += OnUserDataFileChanged;
                     AppSettings.EnableUserDataFileWatcher();
 
-                    // Reload playlists from disk in case OneDrive synced changes while we were away
+                    // Yield once so the loading feedback renders before constructing the tab.
+                    await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
                     Logger.LogInfo($"OnTabSelectionChanged: Switching to Playlists tab, calling ReloadRoaming()");
                     AppSettings.Instance.ReloadRoaming();
                     Logger.LogInfo($"OnTabSelectionChanged: ReloadRoaming() completed, playlist count={AppSettings.Instance.Playlists.Count}");
+                    NormalizePianoRollMxlPaths();
 
                     if (_playlistSongsBrowseControl == null)
                     {
@@ -1094,6 +1100,10 @@ public class ChooseMusicWindow : Window
                         _queryFilterText = _queryBrowseControl.GetFilterText();
                     }
 
+                    _pianoRollPlaylistStatus.Text = "Loading piano-roll playlists...";
+                    await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+                    NormalizePianoRollMxlPaths();
                     if (_pianoRollSongsBrowseControl == null)
                     {
                         FillPianoRollTab();
@@ -1521,6 +1531,26 @@ public class ChooseMusicWindow : Window
     }
 
     // ── PianoRoll playlist tab fill / refresh ──────────────────────────────────
+
+    private void NormalizePianoRollMxlPaths()
+    {
+        bool changed = false;
+        foreach (var playlist in AppSettings.Instance.PianoRollPlaylists)
+        {
+            foreach (var entry in playlist.Entries)
+            {
+                var normalized = PianoRollPlaylistEntry.MakeRelative(entry.MxlPath, _rootFolder);
+                if (!string.Equals(entry.MxlPath, normalized, StringComparison.Ordinal))
+                {
+                    entry.MxlPath = normalized;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+            AppSettings.Instance.Save();
+    }
 
     private void FillPianoRollTab()
     {
@@ -2090,7 +2120,7 @@ public class ChooseMusicWindow : Window
             _currentPianoRollPlaylist.Entries.Add(new PianoRollPlaylistEntry
             {
                 DisplayName = displayName,
-                MxlPath     = mxlPath
+                MxlPath     = PianoRollPlaylistEntry.MakeRelative(mxlPath, _rootFolder)
             });
         }
 
@@ -2180,7 +2210,7 @@ public class ChooseMusicWindow : Window
         }
 
         var songs = _currentPianoRollPlaylist.Entries
-            .Select(entry => (entry.MxlPath, entry.DisplayName))
+            .Select(entry => (PianoRollPlaylistEntry.Resolve(entry.MxlPath, _rootFolder), entry.DisplayName))
             .ToList();
 
         var window = VerticalPianoRollWindowFactory.BuildPlaylistWindow(songs);

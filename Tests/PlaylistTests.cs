@@ -925,6 +925,30 @@ namespace Tests
         
         [TestMethod]
         [TestCategory("Unit")]
+        public void PianoRollPlaylistEntry_MakeRelative_RemovesMusicRootPrefix()
+        {
+            var rootFolder = Path.Combine(Path.GetTempPath(), "SheetMusic");
+            var fullPath = Path.Combine(rootFolder, "Pop", "Song.mxl");
+
+            var relativePath = PianoRollPlaylistEntry.MakeRelative(fullPath, rootFolder);
+
+            Assert.AreEqual(Path.Combine("Pop", "Song.mxl"), relativePath);
+        }
+
+        [TestMethod]
+        [TestCategory("Unit")]
+        public void PianoRollPlaylistEntry_Resolve_RestoresMusicRootPrefix()
+        {
+            var rootFolder = Path.Combine(Path.GetTempPath(), "SheetMusic");
+            var relativePath = Path.Combine("Pop", "Song.mxl");
+
+            var fullPath = PianoRollPlaylistEntry.Resolve(relativePath, rootFolder);
+
+            Assert.AreEqual(Path.Combine(rootFolder, "Pop", "Song.mxl"), fullPath);
+        }
+
+        [TestMethod]
+        [TestCategory("Unit")]
         public void ReentrancyGuard_ProtectsWithTryFinally()
         {
             // Arrange - Simulate a re-entrancy guard pattern

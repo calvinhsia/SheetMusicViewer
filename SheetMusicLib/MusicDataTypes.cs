@@ -227,11 +227,38 @@ namespace SheetMusicLib
     [Serializable]
     public class PianoRollPlaylistEntry
     {
-        /// <summary>Full path to the cached .mxl (or plain .xml / .musicxml) file.</summary>
+        /// <summary>Path to the cached .mxl (or plain .xml / .musicxml), stored relative to the music root when possible.</summary>
         public string MxlPath { get; set; } = string.Empty;
 
         /// <summary>Human-readable song title shown in the playlist and the piano-roll overlay.</summary>
         public string DisplayName { get; set; } = string.Empty;
+
+        public static string MakeRelative(string fullOrRelativePath, string rootFolder)
+        {
+            if (string.IsNullOrWhiteSpace(fullOrRelativePath) || string.IsNullOrWhiteSpace(rootFolder))
+                return fullOrRelativePath;
+            if (!Path.IsPathRooted(fullOrRelativePath))
+                return fullOrRelativePath;
+
+            var relativePath = Path.GetRelativePath(rootFolder, fullOrRelativePath);
+            if (!string.IsNullOrEmpty(relativePath)
+                && !Path.IsPathRooted(relativePath)
+                && !relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                && !string.Equals(relativePath, "..", StringComparison.Ordinal))
+                return relativePath;
+
+            return fullOrRelativePath;
+        }
+
+        public static string Resolve(string fullOrRelativePath, string rootFolder)
+        {
+            if (string.IsNullOrWhiteSpace(fullOrRelativePath))
+                return fullOrRelativePath;
+            if (Path.IsPathRooted(fullOrRelativePath) || string.IsNullOrWhiteSpace(rootFolder))
+                return fullOrRelativePath;
+
+            return Path.GetFullPath(Path.Combine(rootFolder, fullOrRelativePath));
+        }
 
         public override string ToString() => DisplayName;
     }
